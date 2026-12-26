@@ -105,13 +105,14 @@ def discover(timeout=2.0, extra_ips=()):
             _send_all()  # UDP is lossy: send the scan a second time
             resent = True
         try:
-            data, _addr = recv.recvfrom(2048)
+            data, addr = recv.recvfrom(2048)
         except socket.timeout:
             continue
         try:
             payload = json.loads(data.decode())
             d = payload.get("msg", {}).get("data", {})
-            if d.get("ip"):
+            if d.get("sku"):
+                d.setdefault("ip", addr[0])   # some models (H6056) leave their IP out
                 devices[d["ip"]] = d
         except (ValueError, KeyError):
             continue
