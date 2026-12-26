@@ -27,6 +27,8 @@ no account, no subscription**, and a tiny footprint.
 - **GPU or CPU**: choose what shrinks each frame. Windows keeps the picture on the graphics card,
   so CPU mode still needs a small GPU copy.
 - **E-cores only** on CPUs that have them.
+- **Knows your model**: *Discover lights* sets the right number of segments and the layout by itself.
+  So far: H6056. Other models still work, set the number yourself.
 - **Releases the lights** when the screen is black, off, locked or unplugged for a while, and takes
   them back when a picture returns.
 - **Tells Home Assistant** through a webhook, so automations can use the lights meanwhile.

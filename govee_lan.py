@@ -23,6 +23,12 @@ _RAZER_DISABLE = "uwABsQAL"
 # 5-byte header for a DreamView segment-colour packet: BB 00 FA B0 <mode>.
 _DREAM_HEADER = [0xBB, 0x00, 0xFA, 0xB0]
 
+# Segments each model shows in DreamView mode. This can differ from the count in
+# Govee's cloud API (the H6056 reports 15 there). Add new models here.
+MODEL_SEGMENTS = {
+    "H6056": 6,   # Flow Plus light bars: 2 bars x 3
+}
+
 MCAST_GRP = "239.255.255.250"
 SCAN_PORT = 4001   # devices listen here for the multicast scan
 RECV_PORT = 4002   # we listen here for scan replies

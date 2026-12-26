@@ -11,6 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 from engine import SyncEngine, generate_segments
+from govee_lan import MODEL_SEGMENTS
 from winutil import e_core_mask
 
 _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -289,6 +290,19 @@ class App(tk.Tk):
         d = devices[0]
         self.device_ip, self.device_sku = d["ip"], d.get("sku")
         self.device_var.set(f"{self.device_ip} ({self.device_sku})" + (f"  +{len(devices)-1} more" if len(devices) > 1 else ""))
+        self._apply_model_preset()
+
+    def _apply_model_preset(self):
+        """Known model: set its segment count and lay the segments out. A saved
+        layout that already has the right count is kept, with its order."""
+        count = MODEL_SEGMENTS.get(self.device_sku)
+        if not count:
+            return
+        self.count_var.set(count)
+        if self.engine.segment_count() != count:
+            self.order_var.set(",".join(str(i) for i in range(count)))
+            self._save_layout()
+        self.device_var.set(self.device_var.get() + f"  -  {count} segments set")
 
     def _ensure_device(self):
         if not self.device_ip:
@@ -313,6 +327,10 @@ class App(tk.Tk):
     def on_generate(self):
         if not self._ensure_device():
             return
+        self._save_layout()
+        messagebox.showinfo("Layout applied", f"{self.count_var.get()} segments mapped and saved.")
+
+    def _save_layout(self):
         count = self.count_var.get()
         order = self._parse_order(count)
         y = float(self.y_scale._var.get())
@@ -322,7 +340,6 @@ class App(tk.Tk):
         self.engine.cfg["devices"][0]["segments"] = segs
         self._widgets_to_cfg()
         self.engine.save()
-        messagebox.showinfo("Layout applied", f"{count} segments mapped and saved.")
 
     def on_save(self):
         self._widgets_to_cfg()
