@@ -15,7 +15,7 @@ no account, no subscription**, and a tiny footprint.
 ## What this fork changes
 
 - **Much lighter.** Only a thumbnail (GPU mode) or the area the lights use (CPU mode) leaves the
-  graphics card, and nothing is sent while the picture stands still. Same moving picture on a
+  graphics card, and a still picture is only resent twice a second. Same moving picture on a
   3440x1440 screen at 30 FPS, i9-14900KF and RTX 3080 Ti:
 
   | | CPU (of one core) | GPU |
