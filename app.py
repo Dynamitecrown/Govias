@@ -11,6 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 from engine import SyncEngine, generate_segments
+from winutil import e_core_mask
 
 _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 _RUN_NAME = "GoveeGameSync"
@@ -57,8 +58,8 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Govee Game Sync")
-        self.geometry("520x710")
-        self.minsize(480, 670)
+        self.geometry("520x900")
+        self.minsize(480, 860)
         try:
             self.iconbitmap(_resource("icon.ico"))
         except Exception:
@@ -150,6 +151,34 @@ class App(tk.Tk):
         self.sat_scale = self._slider(st, "Saturation", 1.0, 2.5, 1.3, row=2)
         self.fps_scale = self._slider(st, "FPS", 5, 60, 30, row=3, integer=True)
 
+        # Performance
+        pf = ttk.LabelFrame(self, text="4. Performance")
+        pf.pack(fill="x", **pad)
+        ttk.Label(pf, text="Shrink frames on:").grid(row=0, column=0, padx=8, pady=4, sticky="w")
+        proc = ttk.Frame(pf)
+        proc.grid(row=0, column=1, sticky="w")
+        self.proc_var = tk.StringVar(value="gpu")
+        ttk.Radiobutton(proc, text="GPU", value="gpu", variable=self.proc_var).pack(side="left")
+        ttk.Radiobutton(proc, text="CPU", value="cpu", variable=self.proc_var).pack(side="left", padx=8)
+        self.ecore_var = tk.BooleanVar()
+        hybrid = bool(e_core_mask())
+        ttk.Checkbutton(pf, text="Use E-cores only" + ("" if hybrid else " (this CPU has none)"),
+                        variable=self.ecore_var, state="normal" if hybrid else "disabled"
+                        ).grid(row=1, column=0, columnspan=2, padx=8, pady=4, sticky="w")
+
+        # Handing the lights to Home Assistant
+        ha = ttk.LabelFrame(self, text="5. When nothing is on screen")
+        ha.pack(fill="x", **pad)
+        ttk.Label(ha, text="Release lights after (s):").grid(row=0, column=0, padx=8, pady=4, sticky="w")
+        self.release_var = tk.IntVar(value=15)
+        rel = ttk.Frame(ha)
+        rel.grid(row=0, column=1, sticky="w")
+        ttk.Spinbox(rel, from_=0, to=3600, textvariable=self.release_var, width=6).pack(side="left")
+        ttk.Label(rel, text="0 = never", foreground="#666").pack(side="left", padx=6)
+        ttk.Label(ha, text="Home Assistant webhook:").grid(row=1, column=0, padx=8, pady=4, sticky="w")
+        self.webhook_var = tk.StringVar()
+        ttk.Entry(ha, textvariable=self.webhook_var, width=44).grid(row=1, column=1, sticky="w")
+
         # Preview
         pv = ttk.LabelFrame(self, text="Live preview")
         pv.pack(fill="x", **pad)
@@ -178,9 +207,8 @@ class App(tk.Tk):
 
     def _monitor_labels(self):
         labels = []
-        for i, m in enumerate(self.monitors):
-            tag = "All monitors" if i == 0 else f"Monitor {i}"
-            labels.append(f"{tag}  [{i}]  {m['width']}x{m['height']}")
+        for i, m in enumerate(self.monitors, 1):
+            labels.append(f"Monitor {i}  {m['width']}x{m['height']}" + ("  (primary)" if m["primary"] else ""))
         return labels
 
     # ── load/save between widgets and config ───────────────────────────────
@@ -188,9 +216,13 @@ class App(tk.Tk):
         cfg = self.engine.cfg
         if self.device_ip:
             self.device_var.set(f"{self.device_ip}" + (f" ({self.device_sku})" if self.device_sku else ""))
-        idx = int(cfg.get("monitor", 1))
-        if 0 <= idx < len(self.monitors):
-            self.monitor_combo.current(idx)
+        for i, m in enumerate(self.monitors):
+            if m["id"] == cfg["monitor_id"] or (not cfg["monitor_id"] and m["primary"]):
+                self.monitor_combo.current(i)
+        self.proc_var.set(cfg["processing"])
+        self.ecore_var.set(cfg["e_cores_only"])
+        self.release_var.set(cfg["blank_release_sec"])
+        self.webhook_var.set(cfg["ha_webhook"])
         self.bright_scale._var.set(cfg.get("brightness", 90))
         self.smooth_scale._var.set(cfg.get("smoothing", 0.5))
         self.sat_scale._var.set(cfg.get("saturation", 1.3))
@@ -208,7 +240,15 @@ class App(tk.Tk):
     def _widgets_to_cfg(self):
         cfg = self.engine.cfg
         cfg["mode"] = self.mode_var.get()
-        cfg["monitor"] = self.monitor_combo.current() if self.monitor_combo.current() >= 0 else 1
+        if self.monitor_combo.current() >= 0:   # else the saved monitor is off right now, keep it
+            cfg["monitor_id"] = self.monitors[self.monitor_combo.current()]["id"]
+        cfg["processing"] = self.proc_var.get()
+        cfg["e_cores_only"] = self.ecore_var.get()
+        try:
+            cfg["blank_release_sec"] = max(0, self.release_var.get())
+        except tk.TclError:   # not a number: keep the last good value
+            self.release_var.set(cfg["blank_release_sec"])
+        cfg["ha_webhook"] = self.webhook_var.get().strip()
         cfg["brightness"] = int(self.bright_scale._var.get())
         cfg["smoothing"] = round(float(self.smooth_scale._var.get()), 2)
         cfg["saturation"] = round(float(self.sat_scale._var.get()), 2)
@@ -316,9 +356,11 @@ class App(tk.Tk):
 
     # ── preview loop ────────────────────────────────────────────────────────
     def _poll_preview(self):
-        self.canvas.delete("all")
+        visible = self.state() != "withdrawn"
         colors = []
-        if self.device_ip and self.device_ip in self.engine.preview:
+        if visible:
+            self.canvas.delete("all")
+        if visible and self.device_ip and self.device_ip in self.engine.preview:
             colors = self.engine.preview[self.device_ip]
         if colors:
             w = self.canvas.winfo_width() or 480
@@ -333,7 +375,7 @@ class App(tk.Tk):
         if self.engine.error and self.engine.is_running is False and getattr(self, "_running_intent", False):
             self.on_stop()
             messagebox.showerror("Sync error", self.engine.error)
-        self.after(120, self._poll_preview)
+        self.after(120 if visible else 1000, self._poll_preview)
 
     def _toggle_autostart(self):
         try:
@@ -352,7 +394,7 @@ class App(tk.Tk):
 class TrayIcon:
     """Notification-area icon (the hidden-icons menu next to the clock).
 
-    Closing the window hides it here; "Quitter" really exits. pystray runs on
+    Closing the window hides it here; "Quit" really exits. pystray runs on
     its own thread, so its callbacks only push requests onto a queue that the
     Tk main loop drains.
     """
@@ -364,10 +406,10 @@ class TrayIcon:
         self.app = app
         self.q = queue.Queue()
         menu = pystray.Menu(
-            pystray.MenuItem("Afficher", lambda *_: self.q.put("show"), default=True),
-            pystray.MenuItem(lambda _: "Arrêter la synchro" if app.engine.is_running else "Démarrer la synchro",
+            pystray.MenuItem("Show", lambda *_: self.q.put("show"), default=True),
+            pystray.MenuItem(lambda _: "Stop sync" if app.engine.is_running else "Start sync",
                              lambda *_: self.q.put("toggle")),
-            pystray.MenuItem("Quitter", lambda *_: self.q.put("quit")),
+            pystray.MenuItem("Quit", lambda *_: self.q.put("quit")),
         )
         self.icon = pystray.Icon("GoveeGameSync", Image.open(_resource("icon.ico")), "Govee Game Sync", menu)
         self.icon.run_detached()

@@ -1,12 +1,57 @@
 <p align="right"><b>English</b> · <a href="README.fr.md">Français</a></p>
 
-# Govee Game Sync
+# Govias
 
 **Free, 100% local screen-to-light sync for Govee RGBIC light bars.**
 Your lights follow what's on your screen (games, movies, anything) — with **no cloud,
 no account, no subscription**, and a tiny footprint.
 
 <p align="center"><img src="docs/screenshot.png" alt="Govee Game Sync window" width="360"></p>
+
+> **Govias is a fork** of [HatiFlash/govee-game-sync](https://github.com/HatiFlash/govee-game-sync)
+> that uses far fewer resources and hands the lights to Home Assistant when nothing is on screen.
+> See [What this fork changes](#what-this-fork-changes).
+
+## What this fork changes
+
+- **Much lighter.** Only a thumbnail (GPU mode) or the area the lights use (CPU mode) leaves the
+  graphics card, and nothing is sent while the picture stands still. Same moving picture on a
+  3440x1440 screen at 30 FPS, i9-14900KF and RTX 3080 Ti:
+
+  | | CPU (of one core) | GPU |
+  |---|---|---|
+  | Original | 30 % | 6.6 % |
+  | This fork, GPU mode | 3.4 % | 1.1 % |
+  | This fork, CPU mode | 11 % | 1.3 % |
+
+- **GPU or CPU**: choose what shrinks each frame. Windows keeps the picture on the graphics card,
+  so CPU mode still needs a small GPU copy.
+- **E-cores only** on CPUs that have them.
+- **Releases the lights** when the screen is black, off, locked or unplugged for a while, and takes
+  them back when a picture returns.
+- **Tells Home Assistant** through a webhook, so automations can use the lights meanwhile.
+
+### Home Assistant
+
+Pick your own long random webhook id, add this to `configuration.yaml`, restart Home Assistant and
+enter `http://<home-assistant>:8123/api/webhook/<id>` in the app:
+
+```yaml
+template:
+  - triggers:
+      - trigger: webhook
+        webhook_id: <id>
+        allowed_methods: [POST]
+        local_only: true
+    binary_sensor:
+      - name: PC Screen Sync
+        unique_id: pc_screen_sync
+        state: "{{ trigger.json.active }}"
+        auto_off: "00:02:30"   # the app repeats "active" every minute
+```
+
+`binary_sensor.pc_screen_sync` is on while the PC uses the lights. Use "is not on" as a condition in
+your light automations.
 
 ## Why use it instead of the official Govee app?
 
@@ -34,7 +79,7 @@ without internet. Nothing leaves your network — no telemetry, no screen conten
 - 🚀 **Launch at Windows startup** (one checkbox) — starts hidden and syncs by itself
 - 🔒 **Survives lock/unlock** of the Windows session (pauses, then resumes)
 - 🏎️ **iRacing mode**: race flags + a rev/shift bar on your lights (optional, needs `pyirsdk`)
-- ⚡ **DXGI screen capture** (GPU): **no mouse-cursor flicker and no loss of desktop smoothness** on 144/240 Hz monitors. The older GDI-based capture (`mss`) made the cursor flicker and dropped window dragging to 30–60 fps. It falls back to `mss` automatically if DXGI isn't available.
+- ⚡ **DXGI screen capture** (GPU): **no mouse-cursor flicker and no loss of desktop smoothness** on 144/240 Hz monitors. The older GDI-based capture (`mss`) made the cursor flicker and dropped window dragging to 30–60 fps.
 
 ## Quick start
 
@@ -156,7 +201,12 @@ to a solid colour and see which LED lights — a calibration helper is on the ro
 | `smoothing` | 0 = instant/snappy, 0.9 = very smooth (more lag). |
 | `saturation` | >1 boosts colour punch (1.3 default). |
 | `keepalive_sec` | How often to re-arm DreamView mode (segments). |
-| `monitor` | Which display to capture (1 = primary). |
+| `monitor` | Which display `sync.py` captures (1 = primary). |
+| `monitor_id` | Which display the app captures, set by the app (`null` = primary). |
+| `processing` | `gpu` or `cpu`: what shrinks each frame. |
+| `e_cores_only` | Run only on the E-cores of a hybrid CPU. |
+| `blank_release_sec` | Release the lights after this many seconds with nothing on screen (0 = never). |
+| `ha_webhook` | Home Assistant webhook URL (empty = off). |
 | `default_segments_per_device` | Auto-layout segment count per bar when `segments` not given. |
 | `devices` | Manual device + region map (see above). Empty = auto. |
 
