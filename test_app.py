@@ -32,5 +32,12 @@ a.order_var.set("5,4,3,2,1,0")
 a._save_layout()
 discover("H6056")
 assert engine.SyncEngine().cfg["devices"][0]["segments"][5]["x"] == 0, "keep the user's own order"
+
+a.upright_var.set(True)
+a.order_var.set("3,4,5,0,1,2")
+a._save_layout()
+a.order_var.set("")
+a._load_into_widgets()
+assert a.order_var.get() == "3,4,5,0,1,2" and a.upright_var.get(), "an upright layout must survive a restart"
 a.destroy()
 print("ok")

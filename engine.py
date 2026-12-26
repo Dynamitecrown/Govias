@@ -23,7 +23,7 @@ DEFAULTS = {
     "brightness": 90,
     "smoothing": 0.5,
     "saturation": 1.3,
-    "keepalive_sec": 2.0,
+    "keepalive_sec": 0.5,         # resend the colours this often while the picture stands still
     "monitor_id": None,           # None = primary monitor
     "processing": "gpu",          # "gpu" | "cpu": what shrinks each frame
     "e_cores_only": False,
@@ -31,6 +31,7 @@ DEFAULTS = {
     "ha_webhook": "",             # Home Assistant webhook URL, told when the lights are in use
     "segment_y": 0.60,
     "segment_h": 0.40,
+    "bars_upright": False,        # one bar standing on each side of the screen
     "shift_rpm_fallback": 7500,   # iracing mode: used if the car's value is absent
     "devices": [],   # [{"ip","sku","segments":[{x,y,w,h}...]}]
 }
@@ -43,6 +44,7 @@ def config_path():
     return os.path.join(base, "config.json")
 
 
+SIDE_WIDTH = 0.25        # share of the screen width an upright bar follows
 BLANK_LIT_SHARE = 0.002  # a screen with fewer lit pixels than this shows "nothing"
 
 
@@ -117,6 +119,18 @@ def generate_segments(count, order, y, h):
     for i, s in enumerate(segs):
         if s is None:
             segs[i] = {"x": i * seg_w, "y": y, "w": seg_w, "h": h}
+    return segs
+
+
+def generate_upright_segments(order):
+    """Like generate_segments, for a bar standing on each side of the screen.
+    `order` is the left bar from bottom to top, then the right bar likewise."""
+    half = len(order) // 2
+    segs = [None] * len(order)
+    for x, bar in ((0.0, order[:half]), (1.0 - SIDE_WIDTH, order[half:])):
+        for pos, seg_index in enumerate(bar):
+            h = 1.0 / len(bar)
+            segs[seg_index] = {"x": x, "y": 1.0 - (pos + 1) * h, "w": SIDE_WIDTH, "h": h}
     return segs
 
 

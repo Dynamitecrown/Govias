@@ -20,15 +20,20 @@ no account, no subscription**, and a tiny footprint.
 
   | | CPU (of one core) | GPU |
   |---|---|---|
-  | Original | 30 % | 6.6 % |
-  | This fork, GPU mode | 3.4 % | 1.1 % |
-  | This fork, CPU mode | 11 % | 1.3 % |
+  | Original | 30-34 % | 6.6 % |
+  | This fork, GPU mode | 1-20 %, usually under 10 % | 1.1 % |
+  | This fork, CPU mode | 5-31 % | 1.3 % |
+
+  The range is over repeated runs: the busier the screen, the higher.
 
 - **GPU or CPU**: choose what shrinks each frame. Windows keeps the picture on the graphics card,
   so CPU mode still needs a small GPU copy.
 - **E-cores only** on CPUs that have them.
 - **Knows your model**: *Discover lights* sets the right number of segments and the layout by itself.
   So far: H6056. Other models still work, set the number yourself.
+- **No flicker** from repeating the "enter DreamView mode" command, which makes the lights blink.
+- **Upright bars**: with a bar standing on each side, each follows the bottom, middle and top of its
+  side of the screen.
 - **Releases the lights** when the screen is black, off, locked or unplugged for a while, and takes
   them back when a picture returns.
 - **Tells Home Assistant** through a webhook, so automations can use the lights meanwhile.
@@ -202,9 +207,10 @@ to a solid colour and see which LED lights — a calibration helper is on the ro
 | `brightness` | 0–100, set at startup. |
 | `smoothing` | 0 = instant/snappy, 0.9 = very smooth (more lag). |
 | `saturation` | >1 boosts colour punch (1.3 default). |
-| `keepalive_sec` | How often to re-arm DreamView mode (segments). |
+| `keepalive_sec` | How often to resend the colours while the picture stands still. |
 | `monitor` | Which display `sync.py` captures (1 = primary). |
 | `monitor_id` | Which display the app captures, set by the app (`null` = primary). |
+| `bars_upright` | The bars stand on each side of the screen instead of lying flat. |
 | `processing` | `gpu` or `cpu`: what shrinks each frame. |
 | `e_cores_only` | Run only on the E-cores of a hybrid CPU. |
 | `blank_release_sec` | Release the lights after this many seconds with nothing on screen (0 = never). |

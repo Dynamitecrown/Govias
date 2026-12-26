@@ -65,6 +65,22 @@ assert not engine.is_blank(CLOCK) and engine.is_blank(BLACK)
 r, g, b = engine.zone_color(BRIGHT, {"x": 0.99, "y": 0.99, "w": 0.01, "h": 0.01}, 1.3)
 assert round(r) == round(g) == round(b) == 200
 
+# upright bars: sections 3,4,5 on the left and 0,1,2 on the right, bottom to top
+SIDES = np.zeros((90, 100, 4), np.uint8)
+SIDES[60:, :50], SIDES[:30, 50:] = 100, 200     # bottom left, top right
+lit = [round(engine.zone_color(SIDES, s, 1.0)[0]) for s in engine.generate_upright_segments([3, 4, 5, 0, 1, 2])]
+assert lit == [0, 0, 200, 100, 0, 0], lit
+
+# "enter DreamView mode" makes the lights blink, so repeats must not reach them
+real = engine.GoveeDevice("127.0.0.1")
+packets = []
+real._sock.close()
+real._sock = type("Sock", (), {"sendto": lambda self, data, addr: packets.append(data)})()
+real.dreamview(True); real.dreamview(True)
+assert len(packets) == 1
+real.dreamview(False); real.dreamview(True)
+assert len(packets) == 3, "taking the lights back must switch the mode on again"
+
 server = HTTPServer(("127.0.0.1", 0), Webhook)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 engine.ScreenCapture, engine.GoveeDevice = FakeCapture, FakeDevice
@@ -75,7 +91,7 @@ e.start()
 until(lambda: posts == [True] and "colors" in sent)
 
 time.sleep(1); sent.clear(); time.sleep(1)
-assert len(sent) <= 4, f"a still picture must not keep sending: {sent}"
+assert len(sent) <= 8, f"a still picture must not keep sending: {sent}"
 
 screen["image"] = CLOCK; time.sleep(1.2)
 assert posts == [True], "something is on screen, keep the lights"

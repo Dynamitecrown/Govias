@@ -29,6 +29,11 @@ MODEL_SEGMENTS = {
     "H6056": 6,   # Flow Plus light bars: 2 bars x 3
 }
 
+# The lights blink each time they are told to enter DreamView mode, and the colour
+# stream alone keeps them in it. So repeat the command only this often, in case a
+# light lost its power meanwhile.
+REARM_SEC = 600
+
 MCAST_GRP = "239.255.255.250"
 SCAN_PORT = 4001   # devices listen here for the multicast scan
 RECV_PORT = 4002   # we listen here for scan replies
@@ -136,6 +141,7 @@ class GoveeDevice:
         self.name = name or sku or ip
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.failing = False
+        self._armed_at = None   # when DreamView mode was last switched on
 
     def _send(self, obj):
         """Send one UDP datagram. Never raises on transient network errors
@@ -149,6 +155,7 @@ class GoveeDevice:
             return True
         except OSError:
             self.failing = True
+            self._armed_at = None
             return False
 
     def turn(self, on):
@@ -173,6 +180,11 @@ class GoveeDevice:
     # individual LEDs of an RGBIC bar locally.
 
     def dreamview(self, on):
+        """Safe to call often: repeated "on" calls are dropped, see REARM_SEC."""
+        now = time.monotonic()
+        if on and self._armed_at is not None and now - self._armed_at < REARM_SEC:
+            return
+        self._armed_at = now if on else None
         self._send({"msg": {"cmd": "razer", "data": {"pt": _RAZER_ENABLE if on else _RAZER_DISABLE}}})
 
     def segments(self, colors, stretch=False):

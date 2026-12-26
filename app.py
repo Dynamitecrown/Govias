@@ -10,7 +10,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
 
-from engine import SyncEngine, generate_segments
+from engine import SyncEngine, generate_segments, generate_upright_segments
 from govee_lan import MODEL_SEGMENTS
 from winutil import e_core_mask
 
@@ -59,8 +59,8 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Govee Game Sync")
-        self.geometry("520x900")
-        self.minsize(480, 860)
+        self.geometry("520x930")
+        self.minsize(480, 890)
         try:
             self.iconbitmap(_resource("icon.ico"))
         except Exception:
@@ -135,14 +135,24 @@ class App(tk.Tk):
         ttk.Spinbox(test, from_=0, to=9, textvariable=self.test_var, width=5).pack(side="left")
         ttk.Button(test, text="Light it (white)", command=self.on_light_segment).pack(side="left", padx=6)
 
-        ttk.Label(seg, text="Left-to-right order:").grid(row=2, column=0, padx=8, pady=4, sticky="w")
-        self.order_var = tk.StringVar(value="0,1,2,3,4,5")
-        ttk.Entry(seg, textvariable=self.order_var, width=24).grid(row=2, column=1, sticky="w")
-        ttk.Label(seg, text="(segment indexes, screen-left first)", foreground="#666").grid(row=3, column=1, sticky="w")
+        ttk.Label(seg, text="Bars are:").grid(row=2, column=0, padx=8, pady=4, sticky="w")
+        place = ttk.Frame(seg)
+        place.grid(row=2, column=1, sticky="w")
+        self.upright_var = tk.BooleanVar()
+        ttk.Radiobutton(place, text="Lying flat", value=False, variable=self.upright_var,
+                        command=self._show_placement).pack(side="left")
+        ttk.Radiobutton(place, text="Upright, one on each side", value=True, variable=self.upright_var,
+                        command=self._show_placement).pack(side="left", padx=8)
 
-        self.y_scale = self._slider(seg, "Strip top (y)", 0.0, 1.0, 0.60, row=4)
-        self.h_scale = self._slider(seg, "Strip height", 0.05, 1.0, 0.40, row=5)
-        ttk.Button(seg, text="Apply layout", command=self.on_generate).grid(row=6, column=1, sticky="w", pady=6)
+        ttk.Label(seg, text="Segment order:").grid(row=3, column=0, padx=8, pady=4, sticky="w")
+        self.order_var = tk.StringVar(value="0,1,2,3,4,5")
+        ttk.Entry(seg, textvariable=self.order_var, width=24).grid(row=3, column=1, sticky="w")
+        self.order_hint = ttk.Label(seg, foreground="#666")
+        self.order_hint.grid(row=4, column=1, sticky="w")
+
+        self.y_scale = self._slider(seg, "Strip top (y)", 0.0, 1.0, 0.60, row=5)
+        self.h_scale = self._slider(seg, "Strip height", 0.05, 1.0, 0.40, row=6)
+        ttk.Button(seg, text="Apply layout", command=self.on_generate).grid(row=7, column=1, sticky="w", pady=6)
 
         # Feel / settings
         st = ttk.LabelFrame(self, text="3. Feel")
@@ -206,6 +216,13 @@ class App(tk.Tk):
         scale._refresh = refresh
         return scale
 
+    def _show_placement(self):
+        upright = self.upright_var.get()
+        self.order_hint.config(text="(left bar bottom to top, then right bar)" if upright
+                               else "(segment indexes, screen-left first)")
+        for scale in (self.y_scale, self.h_scale):   # upright bars follow the full height
+            scale.state(["disabled" if upright else "!disabled"])
+
     def _monitor_labels(self):
         labels = []
         for i, m in enumerate(self.monitors, 1):
@@ -220,6 +237,8 @@ class App(tk.Tk):
         for i, m in enumerate(self.monitors):
             if m["id"] == cfg["monitor_id"] or (not cfg["monitor_id"] and m["primary"]):
                 self.monitor_combo.current(i)
+        self.upright_var.set(cfg["bars_upright"])
+        self._show_placement()
         self.proc_var.set(cfg["processing"])
         self.ecore_var.set(cfg["e_cores_only"])
         self.release_var.set(cfg["blank_release_sec"])
@@ -235,7 +254,7 @@ class App(tk.Tk):
         # set order from existing segments if present
         segs = cfg["devices"][0]["segments"] if cfg["devices"] and cfg["devices"][0].get("segments") else None
         if segs:
-            order = sorted(range(len(segs)), key=lambda i: segs[i]["x"])
+            order = sorted(range(len(segs)), key=lambda i: (segs[i]["x"], -segs[i]["y"]))
             self.order_var.set(",".join(str(i) for i in order))
 
     def _widgets_to_cfg(self):
@@ -243,6 +262,7 @@ class App(tk.Tk):
         cfg["mode"] = self.mode_var.get()
         if self.monitor_combo.current() >= 0:   # else the saved monitor is off right now, keep it
             cfg["monitor_id"] = self.monitors[self.monitor_combo.current()]["id"]
+        cfg["bars_upright"] = self.upright_var.get()
         cfg["processing"] = self.proc_var.get()
         cfg["e_cores_only"] = self.ecore_var.get()
         try:
@@ -327,6 +347,9 @@ class App(tk.Tk):
     def on_generate(self):
         if not self._ensure_device():
             return
+        if self.upright_var.get() and sorted(self._parse_order(self.count_var.get())) != list(range(self.count_var.get())):
+            messagebox.showwarning("Check the order", f"List every segment from 0 to {self.count_var.get() - 1} once.")
+            return
         self._save_layout()
         messagebox.showinfo("Layout applied", f"{self.count_var.get()} segments mapped and saved.")
 
@@ -335,7 +358,7 @@ class App(tk.Tk):
         order = self._parse_order(count)
         y = float(self.y_scale._var.get())
         h = float(self.h_scale._var.get())
-        segs = generate_segments(count, order, y, h)
+        segs = generate_upright_segments(order) if self.upright_var.get() else generate_segments(count, order, y, h)
         self._ensure_cfg_device()
         self.engine.cfg["devices"][0]["segments"] = segs
         self._widgets_to_cfg()
